@@ -16,6 +16,19 @@ STEP_MS = {"1m": 60_000, "5m": 300_000}   # длина свечи в милли�
 FIRST_MONTH, LAST_MONTH = "2024-10", "2026-09"
 OOS_START = "2025-10-01" # до этой даты подбор, после — проверка
 
+# Фаза 2: lead-lag (пилот)
+LEADER = "BTCUSDT"            # лидер: только сигнал, его не торгуем
+FOLLOWERS = [                 # ведомые: их торгуем
+    "ETHUSDT",
+    "XRPUSDT",
+    "DOGEUSDT",
+    "LINKUSDT",
+    "AVAXUSDT",
+]
+LEADLAG_SYMBOLS = [LEADER] + FOLLOWERS   # всё, что нужно скачать
+LEADLAG_MONTH = "2025-03"     # один месяц внутри года 1
+
+
 # Сделка и издержки
 NOTIONAL = 10_000.0      # USDT на одну ногу
 CAPITAL = 20_000.0

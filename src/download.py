@@ -1,4 +1,6 @@
 """Скачивание свечей и фандинга с data.binance.vision."""
+from concurrent.futures import ThreadPoolExecutor
+
 import hashlib
 import urllib.request
 from pathlib import Path
@@ -37,14 +39,17 @@ def download_file(url: str, dest: Path) -> Path:
     if dest.exists():
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    urllib.request.urlretrieve(url, dest)
+    tmp = dest.with_name(dest.name + ".part")   # качаем во временный файл
+    urllib.request.urlretrieve(url, tmp)
+    tmp.replace(dest)                           # скачалось целиком: переименовываем
     return dest
 
 
 def verify_checksum(zip_path: Path, checksum_path: Path) -> bool:
     """Сравнить SHA-256 zip-файла с хешем из файла .CHECKSUM."""
     expected_hash = checksum_path.read_text().split()[0]
-    actual_hash = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    with open(zip_path, "rb") as f:             # читает частями, не весь файл в память
+        actual_hash = hashlib.file_digest(f, "sha256").hexdigest()
     return expected_hash == actual_hash
 
 def fetch_verified(url: str, dest: Path) -> bool:
@@ -87,6 +92,26 @@ def download_all() -> None:
     print(f"Готово. Не прошли проверку: {len(failed)}")
     for name in failed:
         print("  ", name)
+
+def aggtrades_url(symbol: str, month: str) -> str:
+    """Адрес zip-файла сделок за месяц."""
+    return f"{config.BASE_URL}/aggTrades/{symbol}/{symbol}-aggTrades-{month}.zip"
+
+
+def fetch_aggtrades(symbol: str) -> bool:
+    """Скачать и проверить сделки одной монеты."""
+    url = aggtrades_url(symbol, config.LEADLAG_MONTH)
+    dest = config.RAW_DIR / "aggTrades" / symbol / url.split("/")[-1]
+    ok = fetch_verified(url, dest)
+    print("OK  " if ok else "FAIL", dest.name)
+    return ok
+
+
+def download_leadlag() -> None:
+    """Скачать сделки всех монет lead-lag, по 3 файла одновременно."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(fetch_aggtrades, config.LEADLAG_SYMBOLS))
+    print(f"Готово: {sum(results)} из {len(results)}")
 
 
 if __name__ == "__main__":

@@ -67,3 +67,15 @@ def summary(res: dict) -> dict:
     }
     out.update(trade_stats(res["trades"]))              # добавили статистику сделок
     return out
+
+MS_PER_DAY = 86_400_000     # миллисекунд в сутках
+
+
+def daily_returns_by_time(time_ms: np.ndarray, equity: np.ndarray,
+                          capital: float = config.CAPITAL) -> np.ndarray:
+    """Дневные доходности по времени: строк в дне может быть сколько угодно."""
+    day = time_ms // MS_PER_DAY                             # номер дня для каждой строки
+    days = np.arange(day[0], day[-1] + 1)                   # все дни подряд, без пропусков
+    last = np.searchsorted(day, days, side="right") - 1     # последняя строка каждого дня
+    eod = np.concatenate([[capital], equity[last]])         # капитал в конце каждого дня
+    return eod[1:] / eod[:-1] - 1                           # сегодня / вчера − 1

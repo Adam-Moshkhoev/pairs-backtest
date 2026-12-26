@@ -12,6 +12,7 @@
 Запуск: python -m src.prepare
 """
 import zipfile
+import shutil
 
 from pathlib import Path
 import polars as pl
@@ -171,7 +172,76 @@ def build_dataset() -> None:
     pair_5m.write_parquet(config.PROCESSED_DIR / "pair_5m.parquet")
     print("1m:", pair_1m.shape, "| 5m:", pair_5m.shape)
 
+# ── Фаза 2: сделки для lead-lag ──
 
+AGG_COLUMNS = ["agg_trade_id", "price", "quantity", "first_trade_id",
+               "last_trade_id", "transact_time", "is_buyer_maker"]
+
+
+def prepare_aggtrades(symbol: str) -> Path:
+    """zip со сделками одной монеты → parquet."""
+    name = f"{symbol}-aggTrades-{config.LEADLAG_MONTH}"
+    zip_path = config.RAW_DIR / "aggTrades" / symbol / f"{name}.zip"
+    out = config.PROCESSED_DIR / "aggTrades" / f"{name}.parquet"
+    if out.exists():                              # уже готово
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    # 1. Распаковываем CSV на диск частями, не в память
+    csv_path = out.with_suffix(".csv.tmp")
+    tmp = out.with_suffix(".parquet.tmp")
+    with zipfile.ZipFile(zip_path) as z, z.open(z.namelist()[0]) as src:
+        with open(csv_path, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+
+    # 2. Есть ли в файле строка с названиями колонок?
+    with open(csv_path) as f:
+        has_header = f.readline().startswith("agg_trade_id")
+
+    # 3. Берём нужные колонки и пишем в parquet, тоже частями
+    (
+        pl.scan_csv(csv_path, has_header=has_header, new_columns=AGG_COLUMNS,
+                    schema_overrides={"price": pl.Float64, "quantity": pl.Float64})
+        .select(
+            pl.col("agg_trade_id"),
+            pl.col("transact_time").alias("time"),
+            pl.col("price"),
+            pl.col("quantity").alias("qty"),
+            # +1: сделку начал покупатель, −1: продавец
+            pl.when(pl.col("is_buyer_maker")).then(-1).otherwise(1).cast(pl.Int8).alias("side"),
+        )
+        .sink_parquet(tmp)
+    )
+    csv_path.unlink()                             # временный CSV больше не нужен
+    tmp.replace(out)
+    return out
+
+
+def check_aggtrades(path: Path) -> None:
+    """Напечатать главное о файле и проверить, что данные в порядке."""
+    r = (
+        pl.scan_parquet(path)
+        .select(
+            rows=pl.len(),
+            first=pl.from_epoch(pl.col("time").min(), time_unit="ms"),
+            last=pl.from_epoch(pl.col("time").max(), time_unit="ms"),
+            back_in_time=(pl.col("time").diff() < 0).sum(),
+            missing_ids=(pl.col("agg_trade_id").diff() - 1).sum(),
+            bad_price=(pl.col("price") <= 0).sum(),
+        )
+        .collect()
+        .row(0, named=True)
+    )
+    print(f"{path.name}: {r['rows']:,} сделок, {r['first']} … {r['last']}")
+    print(f"   время назад: {r['back_in_time']}, пропущено номеров: {r['missing_ids']}, "
+          f"плохих цен: {r['bad_price']}")
+
+
+def prepare_leadlag() -> None:
+    """Подготовить сделки всех монет lead-lag."""
+    for symbol in config.LEADLAG_SYMBOLS:
+        check_aggtrades(prepare_aggtrades(symbol))
+        
 # Запускается только при `python -m src.prepare`, но не при import из других файлов
 if __name__ == "__main__":
     build_dataset()
