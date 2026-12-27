@@ -2,7 +2,8 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import hashlib
-import urllib.request
+import subprocess
+import time
 from pathlib import Path
 
 import config
@@ -40,7 +41,18 @@ def download_file(url: str, dest: Path) -> Path:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")   # качаем во временный файл
-    urllib.request.urlretrieve(url, tmp)
+    for attempt in range(100):                  # обрыв: продолжаем с того же места
+        code = subprocess.run(["curl", "-fsSL", "-C", "-", "--connect-timeout", "30",
+                               "--speed-limit", "1000", "--speed-time", "30",
+                               "-o", str(tmp), url]).returncode
+        if code == 0:
+            break
+        if code < 0 or code == 22:              # остановили вручную или ошибка сервера
+            raise RuntimeError(f"Не скачалось: {url}")
+        print("Обрыв, продолжаю:", dest.name)
+        time.sleep(5)
+    else:
+        raise RuntimeError(f"100 обрывов подряд: {url}")
     tmp.replace(dest)                           # скачалось целиком: переименовываем
     return dest
 
