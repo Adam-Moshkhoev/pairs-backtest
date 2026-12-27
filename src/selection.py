@@ -1,6 +1,4 @@
 """Отбор сильных сигналов: большое движение BTC и отставшая монета. Подбор на апреле.
-
-Запуск: python -m src.selection
 """
 import numpy as np
 import polars as pl

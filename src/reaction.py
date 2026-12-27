@@ -1,6 +1,4 @@
 """Реакция альткоинов на резкое движение BTC при разной задержке входа.
-
-Запуск: python -m src.reaction
 """
 import numpy as np
 import polars as pl

@@ -1,6 +1,5 @@
 """Измерение лага: идут ли альткоины за BTC и на сколько миллисекунд.
 
-Запуск: python -m src.leadlag
 """
 import numpy as np
 import polars as pl
