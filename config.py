@@ -26,7 +26,7 @@ FOLLOWERS = [                 # ведомые: их торгуем
     "AVAXUSDT",
 ]
 LEADLAG_SYMBOLS = [LEADER] + FOLLOWERS   # всё, что нужно скачать
-LEADLAG_MONTH = "2025-07"
+LEADLAG_MONTH = "2025-09"
 
 
 # Сделка и издержки
